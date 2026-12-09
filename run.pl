@@ -392,8 +392,8 @@ BEGIN {
 
 	my $OPTIONS = {
 		alias    => undef,  # The command alias to execute
-		ls_alias => FALSE,  # --list | -L
-		ls_cmds  => FALSE,  # --commands | -C
+		ls_alias => FALSE,  # --aliases | -l
+		ls_cmds  => FALSE,  # --commands | -i
 		clear    => FALSE,  # --clear | -c
 		subcmd   => FALSE,  # --sub-command
 		quiet    => FALSE,  # --quiet | -q
@@ -423,8 +423,8 @@ BEGIN {
 	sub set_option { my ($class, $key, $value) = @_; if(defined $OPTIONS->{$key}){ $OPTIONS->{$key} = $value; } }
 	sub list_options
 	{[
-		{ opt => ["--list | -L"], desc => ["Show list of available aliases."] },
-		{ opt => ["--commands | -C"], desc => ["Show list of internal commands."] },
+		{ opt => ["--aliases | -l"], desc => ["Show list of available aliases."] },
+		{ opt => ["--commands | -i"], desc => ["Show list of internal commands."] },
 		{ opt => ["--clear | -c"], desc => ["Clears screen before command execution."] },
 		{ opt => ["--env name:value | --env=name:value | -E name:value"], desc => ["Set environment variable for execution context. Could be used multiple times."] },
 		{ opt => ["--help | -h"], desc => ["Print this usage guide (ignores `-q` option)"] },
@@ -441,8 +441,8 @@ BEGIN {
 		Getopt::Long::Configure("gnu_getopt");
 		my $successful = GetOptions(
 			"sub-command" => \$OPTIONS->{subcmd},
-			"list|L"      => \$OPTIONS->{ls_alias},
-			"commands|C"  => \$OPTIONS->{ls_cmds},
+			"aliases|l"   => \$OPTIONS->{ls_alias},
+			"commands|i"  => \$OPTIONS->{ls_cmds},
 			"clear|c"     => \$OPTIONS->{clear},
 			"quiet|q"     => \$OPTIONS->{quiet},
 			"help|h"      => \$OPTIONS->{help},
