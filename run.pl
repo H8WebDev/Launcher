@@ -187,53 +187,93 @@ sub parse_meta_envs
 }
 
 
+sub print_available_options
+{
+	if(!Utils->get_option("quiet")) {
+		print BRIGHT_WHITE . "Options:" . RESET . "\n";
+		for my $row (@{Utils->list_options}){
+			print "\n";
+			for(@{$row->{opt}}){ print "  ", BRIGHT_GREEN, $_, RESET, "\n"; }
+			for(@{$row->{desc}}){ print "    ", WHITE, $_, RESET, "\n"; }
+		}
+	}
+}
+
+
 sub print_available_aliases
 {
-	return if Utils->get_option("quiet");
-	# User Commands:
 	if(keys %$USER_COMMANDS > 0){
-		print "\nAvailable Aliases:\n";
-		for(keys %$USER_COMMANDS){
+		if(Utils->get_option("quiet")){
+			print "$_\n" for keys %$USER_COMMANDS;
+		}else{
+			print BRIGHT_WHITE . "Available Aliases:" . RESET . "\n\n";
+			for(keys %$USER_COMMANDS){
+				print " • ";
+				print BRIGHT_CYAN, $_, RESET;
+				print " ", YELLOW, "(", $USER_COMMANDS->{$_}->{desc}, ")", RESET if $USER_COMMANDS->{$_}->{desc};
+				print "\n";
+			}
+		}
+	}
+}
+
+
+sub print_available_commands
+{
+	if(Utils->get_option("quiet")){
+		print "\@$_\n" for @{ $INNER_COMMANDS->_keys() };
+	}else{
+		print BRIGHT_WHITE . "Internal Commands:" . RESET . "\n\n";
+		for my $cmd (@{ $INNER_COMMANDS->_keys() }){
 			print " • ";
-			print BRIGHT_CYAN, $_, RESET;
-			print " ", YELLOW, "(", $USER_COMMANDS->{$_}->{desc}, ")", RESET if $USER_COMMANDS->{$_}->{desc};
+			print BRIGHT_MAGENTA, "\@$cmd", RESET;
+			print " ", YELLOW, "(", $INNER_COMMANDS->_desc($cmd), ")", RESET;
 			print "\n";
 		}
 	}
-	# Internal Commands:
-	print "\nInternal Commands:\n";
-	for my $cmd (@{ $INNER_COMMANDS->_keys() }){
-		next if $cmd eq 'dev';
-		print " • ";
-		print BRIGHT_MAGENTA, "\@$cmd", RESET;
-		print " ", YELLOW, "(", $INNER_COMMANDS->_desc($cmd), ")", RESET;
-		print "\n";
-	}
-	# Options:
-	print "\nOptions:\n";
-	for my $row (@{Utils->list_options}){
-		for(@{$row->{opt}}){ print "    ", BRIGHT_WHITE, $_, RESET, "\n"; }
-		for(@{$row->{desc}}){ print " "x8, GREEN, $_, RESET, "\n"; }
-	}
-	print "\n";
+}
+
+
+sub print_screen
+{
+	my ($screen) = @_;
+	$screen = "OPTS" if !$screen;
+	if($screen eq "LIST"){ print_available_aliases(); }
+	elsif($screen eq "CMDS"){ print_available_commands(); }
+	else{ print_available_options(); }
 }
 
 
 sub print_usage
 {
-	Utils->print_title();
-	Utils->print_msg("INFO", "Usage: run <alias> [<options>]");
-	print_available_aliases();
+	my ($screen) = @_;
+	if(Utils->get_option("quiet")){
+		print_screen($screen);
+	}else{
+		Utils->print_title();
+		print "\n";
+		Utils->print_msg("INFO", "Usage: run <alias> [<options>]");
+		print "\n";
+		print_screen($screen);
+		print "\n";
+	}
 	exit 0;
 }
 
 
 sub print_invalid_args
 {
-	my ($msg) = @_;
-	Utils->print_title();
-	Utils->print_msg("ERROR", $msg);
-	print_available_aliases();
+	my ($msg, $screen) = @_;
+	if(Utils->get_option("quiet")){
+		print $msg, "\n";
+	}else{
+		Utils->print_title();
+		print "\n";
+		Utils->print_msg("ERROR", $msg);
+		print "\n";
+		print_screen($screen);
+		print "\n";
+	}
 	exit 1;
 }
 
@@ -282,13 +322,13 @@ sub run
 {
 	my ($alias) = @_;
 	if($alias =~ /^@/){
-		print_invalid_args("Internal command \"$alias\" not available.") unless $INNER_COMMANDS->_has($alias);
+		print_invalid_args("Internal command \"$alias\" is not available.", "CMDS") unless $INNER_COMMANDS->_has($alias);
 		execute_command($alias, { cmd => $alias, desc => $INNER_COMMANDS->_desc($alias), meta => HashMap->new() });
 	}else{
 		for(keys %$USER_COMMANDS){
 			if($_ eq $alias){ execute_command($alias, $USER_COMMANDS->{$_}); return; }
 		}
-		print_invalid_args("A command with alias \"$alias\" not available.");
+		print_invalid_args("A command with alias \"$alias\" is not available.", "LIST");
 	}
 }
 
@@ -309,6 +349,8 @@ sub main
 	$INNER_COMMANDS->clear() if Utils->get_option("clear");
 	if(Utils->get_option("version")){ if(Utils->get_option("quiet")){ print(Utils::APP_VER(), "\n"); }else{ Utils->print_title(); } exit 0; }
 	if(Utils->get_option("help")){ Utils->set_option("quiet", Utils::FALSE()); print_usage(); }
+	if(Utils->get_option("ls_alias")){ print_usage("LIST"); }
+	if(Utils->get_option("ls_cmds")){ print_usage("CMDS"); }
 	if(Utils->get_option("alias")){ run(Utils->get_option("alias")); }else{ print_usage(); }
 }
 
@@ -338,7 +380,7 @@ BEGIN {
 		TRUE       => 1,
 		APP_DEV    => "H8",
 		APP_NAME   => "Launcher",
-		APP_VER    => "1.2.0",
+		APP_VER    => "1.3.0",
 		APP_REPO   => "https://github.com/H8WebDev/Launcher",
 		THEN_EXIT  => 0,
 		THEN_DIE   => 1,
@@ -349,15 +391,17 @@ BEGIN {
 	};
 
 	my $OPTIONS = {
-		alias   => undef,  # The command alias to execute
-		clear   => FALSE,  # --clear | -c
-		subcmd  => FALSE,  # --sub-command
-		quiet   => FALSE,  # --quiet | -q
-		help    => FALSE,  # --help | -h | -?
-		version => FALSE,  # --version | -v
-		envs    => HashMap->new(), # --env name:value | --env=name:value | -E name:value
-		vars    => HashMap->new(), # --var name:value | --var=name:value | -V name:value
-		opts    => Array->new(),   # Other positional arguments
+		alias    => undef,  # The command alias to execute
+		ls_alias => FALSE,  # --list | -L
+		ls_cmds  => FALSE,  # --commands | -C
+		clear    => FALSE,  # --clear | -c
+		subcmd   => FALSE,  # --sub-command
+		quiet    => FALSE,  # --quiet | -q
+		help     => FALSE,  # --help | -h | -?
+		version  => FALSE,  # --version | -v
+		envs     => HashMap->new(), # --env name:value | --env=name:value | -E name:value
+		vars     => HashMap->new(), # --var name:value | --var=name:value | -V name:value
+		opts     => Array->new(),   # Other positional arguments
 	};
 
 	sub dump { my ($class, @args) = @_; my $dumper = Data::Dumper->new([ @args ]); $dumper->Indent(1)->Trailingcomma(1)->Purity(1); print $dumper->Dump; }
@@ -379,6 +423,8 @@ BEGIN {
 	sub set_option { my ($class, $key, $value) = @_; if(defined $OPTIONS->{$key}){ $OPTIONS->{$key} = $value; } }
 	sub list_options
 	{[
+		{ opt => ["--list | -L"], desc => ["Show list of available aliases."] },
+		{ opt => ["--commands | -C"], desc => ["Show list of internal commands."] },
 		{ opt => ["--clear | -c"], desc => ["Clears screen before command execution."] },
 		{ opt => ["--env name:value | --env=name:value | -E name:value"], desc => ["Set environment variable for execution context. Could be used multiple times."] },
 		{ opt => ["--help | -h"], desc => ["Print this usage guide (ignores `-q` option)"] },
@@ -395,6 +441,8 @@ BEGIN {
 		Getopt::Long::Configure("gnu_getopt");
 		my $successful = GetOptions(
 			"sub-command" => \$OPTIONS->{subcmd},
+			"list|L"      => \$OPTIONS->{ls_alias},
+			"commands|C"  => \$OPTIONS->{ls_cmds},
 			"clear|c"     => \$OPTIONS->{clear},
 			"quiet|q"     => \$OPTIONS->{quiet},
 			"help|h"      => \$OPTIONS->{help},
@@ -428,7 +476,7 @@ BEGIN {
 		my $icon = "";
 		if($type =~ /^err(?:or)?$/i){ $color = BRIGHT_RED; $icon = "⛔ "; }
 		elsif($type =~ /^warn(?:ing)?$/i){ $color = BRIGHT_YELLOW; $icon = "⚠️  "; }
-		elsif($type =~ /^info$/i){ $color = BRIGHT_BLUE; $icon = "🔷 "; }
+		elsif($type =~ /^info$/i){ $color = BRIGHT_BLUE; $icon = "💡 "; }
 		die $color . $icon . "[$type] $msg" . RESET . "\n" if defined $then && $then == THEN_DIE;
 		print $color . $icon . "[$type] $msg" . RESET . "\n";
 		exit 0 if defined $then && $then == THEN_EXIT;
@@ -603,7 +651,6 @@ BEGIN {
 		{ env      => "Dump environment variables available in Launcher context" },
 		{ fullname => "Prints `full name` of current logged in user" },
 		{ repo     => "Opens GitHub repository of project by default Browser" },
-		{ title    => "Draw title box in output" },
 		{ username => "Prints `username` of current logged in user" },
 		{ vars     => "Dump parsed variables" },
 	]);
@@ -627,7 +674,12 @@ BEGIN {
 
 	sub dev
 	{
-		print "Launcher Dev Playground\n";
+		Utils->print(BRIGHT_CYAN, "┌────────────────────────┐");
+		Utils->print(BRIGHT_CYAN, "│ Development Playground │");
+		Utils->print(BRIGHT_CYAN, "└────────────────────────┘");
+		Utils->print(BRIGHT_WHITE, "We test eveything here before publish...");
+		Utils->print(BRIGHT_GREEN, "So we could deliver a bug-free app to our users...");
+		Utils->print(BRIGHT_MAGENTA, "To make you feel trust to the app...");
 	}
 
 	sub clear
@@ -680,11 +732,6 @@ BEGIN {
 	sub repo
 	{
 		Utils->open_browser(Utils::APP_REPO());
-	}
-
-	sub title
-	{
-		Utils->print_title();
 	}
 
 	sub username
